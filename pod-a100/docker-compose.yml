@@ -1,0 +1,97 @@
+# Deployment for a SEPARATE single-GPU pod (one NVIDIA A100 40GB), distinct
+# from the 4xH100 node the repository root's docker-compose.yml targets. Do
+# not merge this into the root file: that one's scripts/preflight.sh
+# hard-requires >=4 GPUs and its README documents a different host entirely.
+# This file is self-contained and only assumes a single GPU, device id 0.
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+  stop_grace_period: 2m
+
+services:
+  haru-4b:
+    <<: *service-defaults
+    platform: linux/amd64
+    build:
+      context: ./services/haru-4b
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set}
+      HARU_GPU_MEMORY_UTILIZATION: ${HARU_GPU_MEMORY_UTILIZATION:-0.5}
+      HARU_DEPLOY_CONFIG_ARGS: ${HARU_DEPLOY_CONFIG_ARGS:-}
+    ports:
+      - "${PRIVATE_BIND_ADDRESS:-127.0.0.1}:8101:8000"
+    volumes:
+      - ${MODEL_CACHE_DIR:?MODEL_CACHE_DIR must be set}/haru-4b:/root/.cache/huggingface
+    ipc: host
+    shm_size: "16gb"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              # Only GPU on this pod - shared with ditto-talkinghead below.
+              # Docker/NVIDIA does not enforce mutual exclusion between
+              # containers reserving the same device_ids: same documented
+              # operating assumption as LUSTIFY/Hunyuan3D-2 sharing GPU2 on
+              # the other node (see docs/ARCHITECTURE.md there). The
+              # mitigation here is HARU_GPU_MEMORY_UTILIZATION capping
+              # vLLM's upfront reservation so ditto-talkinghead's on-demand
+              # TensorRT engines always have headroom - confirm with
+              # nvidia-smi under real concurrent load before trusting the
+              # 0.5 default.
+              device_ids: ["0"]
+              capabilities: [gpu]
+    healthcheck:
+      # vLLM-Omni's own /health route - same convention as every other
+      # vllm-serve-based service in the root docker-compose.yml (e.g.
+      # image-qwen). This only confirms the server process is up, not that a
+      # realtime session will succeed - see README.md for why curl can't
+      # exercise this service beyond health.
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15m
+
+  ditto-talkinghead:
+    <<: *service-defaults
+    platform: linux/amd64
+    build:
+      context: ./services/ditto-talkinghead
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set}
+      DITTO_MAX_QUEUE_SIZE: ${DITTO_MAX_QUEUE_SIZE:-8}
+      DITTO_JOB_TIMEOUT_SECONDS: ${DITTO_JOB_TIMEOUT_SECONDS:-300}
+      DITTO_MAX_IMAGE_BYTES: ${DITTO_MAX_IMAGE_BYTES:-20971520}
+      DITTO_MAX_AUDIO_BYTES: ${DITTO_MAX_AUDIO_BYTES:-52428800}
+    ports:
+      - "${PRIVATE_BIND_ADDRESS:-127.0.0.1}:8102:8000"
+    volumes:
+      - ${MODEL_CACHE_DIR:?MODEL_CACHE_DIR must be set}/ditto-talkinghead:/root/ditto/checkpoints
+    shm_size: "8gb"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10m

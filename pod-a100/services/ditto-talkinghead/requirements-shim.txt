@@ -1,0 +1,5 @@
+fastapi==0.121.3
+prometheus-client==0.23.1
+pydantic==2.12.4
+python-multipart==0.0.20
+uvicorn[standard]==0.38.0
