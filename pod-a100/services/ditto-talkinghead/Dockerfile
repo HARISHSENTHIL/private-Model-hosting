@@ -42,9 +42,17 @@ RUN git clone https://github.com/antgroup/ditto-talkinghead.git . \
 # of this image. Run `pip index versions tensorrt --extra-index-url
 # https://pypi.nvidia.com` before relying on it; if NVIDIA has retired that
 # exact build, pin the closest still-available 8.6.x wheel instead.
+#
+# --no-build-isolation: confirmed the hard way on the native (non-Docker)
+# path - tensorrt's own setup.py shells out to `sys.executable -m pip
+# install tensorrt_libs==...` as part of its build. Under pip's default
+# build isolation, that subprocess runs inside an isolated overlay env that
+# doesn't include pip itself, so it fails with "No module named pip".
+# setuptools/wheel are already installed above, which --no-build-isolation
+# requires since there's no isolated overlay providing them here.
 RUN pip install \
         torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121 \
-    && pip install \
+    && pip install --no-build-isolation \
         tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com \
     && pip install \
         librosa tqdm filetype imageio opencv-python-headless scikit-image \

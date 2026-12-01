@@ -43,7 +43,7 @@ if [[ ! -d "${VENV_DIR}" ]]; then
 fi
 # shellcheck disable=SC1091
 source "${VENV_DIR}/bin/activate"
-pip install --upgrade pip
+pip install --upgrade pip setuptools wheel
 
 if [[ ! -d "${SRC_DIR}/.git" ]]; then
     git clone https://github.com/antgroup/ditto-talkinghead.git "${SRC_DIR}"
@@ -57,8 +57,16 @@ test "$(git rev-parse HEAD)" = "${DITTO_GIT_REF}" \
 # tensorrt==8.6.1's Linux x86_64/CUDA-12 wheel is expected to resolve from
 # NVIDIA's own pip index - not verified against a real build, same caveat as
 # services/ditto-talkinghead/Dockerfile.
+#
+# --no-build-isolation: confirmed the hard way. tensorrt's own setup.py
+# shells out to `sys.executable -m pip install tensorrt_libs==...` as part
+# of its build. Under pip's default build isolation, that subprocess runs
+# inside an isolated overlay env that doesn't include pip itself (only the
+# build backend's declared requirements), so it fails with "No module named
+# pip". --no-build-isolation makes tensorrt's setup.py build against this
+# venv directly, which does have a working pip.
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
-pip install tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com
+pip install --no-build-isolation tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com
 pip install \
     librosa tqdm filetype imageio opencv-python-headless scikit-image \
     cython cuda-python imageio-ffmpeg colored polygraphy numpy==2.0.1 huggingface-hub \
