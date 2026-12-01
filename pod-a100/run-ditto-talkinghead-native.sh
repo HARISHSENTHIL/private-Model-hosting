@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Native (no-Docker) fallback for ditto-talkinghead - see
+# run-haru-4b-native.sh and README.md "Known gaps" for why this exists.
+# Mirrors services/ditto-talkinghead/Dockerfile + entrypoint.sh + shim.py
+# exactly (same pinned commit, same TensorRT path), just without the
+# container.
+#
+# Usage:
+#   export INTERNAL_API_KEY=<same key as haru-4b's, or a different one>
+#   ./run-ditto-talkinghead-native.sh
+#
+# Run this in a separate terminal/tmux pane from run-haru-4b-native.sh - both
+# block in the foreground serving their port. Safe to re-run: skips the
+# venv/clone steps if they already exist, and re-checks out the pinned ref
+# either way.
+
+VENV_DIR="${DITTO_VENV_DIR:-$HOME/envs/ditto}"
+SRC_DIR="${DITTO_SRC_DIR:-$HOME/ditto-src}"
+DITTO_GIT_REF="c3e47eee2e626500017a0556b470d6d4182f85e8"
+SHIM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/services/ditto-talkinghead" && pwd)"
+
+: "${INTERNAL_API_KEY:?Set INTERNAL_API_KEY first}"
+DITTO_PORT="${DITTO_PORT:-8102}"
+
+if command -v apt-get >/dev/null 2>&1; then
+    dpkg -s ffmpeg >/dev/null 2>&1 \
+        || (apt-get update && apt-get install -y ffmpeg libgl1 libglib2.0-0)
+fi
+
+if [[ ! -d "${VENV_DIR}" ]]; then
+    python3 -m venv "${VENV_DIR}"
+fi
+# shellcheck disable=SC1091
+source "${VENV_DIR}/bin/activate"
+pip install --upgrade pip
+
+if [[ ! -d "${SRC_DIR}/.git" ]]; then
+    git clone https://github.com/antgroup/ditto-talkinghead.git "${SRC_DIR}"
+fi
+cd "${SRC_DIR}"
+git fetch origin
+git checkout "${DITTO_GIT_REF}"
+test "$(git rev-parse HEAD)" = "${DITTO_GIT_REF}" \
+    || { echo "ERROR: ditto-talkinghead checkout did not land on ${DITTO_GIT_REF}" >&2; exit 1; }
+
+# tensorrt==8.6.1's Linux x86_64/CUDA-12 wheel is expected to resolve from
+# NVIDIA's own pip index - not verified against a real build, same caveat as
+# services/ditto-talkinghead/Dockerfile.
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+pip install tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com
+pip install \
+    librosa tqdm filetype imageio opencv-python-headless scikit-image \
+    cython cuda-python imageio-ffmpeg colored polygraphy numpy==2.0.1 huggingface-hub \
+    fastapi prometheus-client pydantic python-multipart "uvicorn[standard]"
+
+cp "${SHIM_DIR}/model_downloader.py" "${SHIM_DIR}/shim.py" "${SRC_DIR}/"
+
+export DITTO_MODELS_ROOT="${SRC_DIR}/checkpoints"
+python3 model_downloader.py
+
+exec uvicorn shim:app --host 0.0.0.0 --port "${DITTO_PORT}" --workers 1
