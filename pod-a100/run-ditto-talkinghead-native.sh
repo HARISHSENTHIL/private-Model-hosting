@@ -66,6 +66,13 @@ test "$(git rev-parse HEAD)" = "${DITTO_GIT_REF}" \
 # pip". --no-build-isolation makes tensorrt's setup.py build against this
 # venv directly, which does have a working pip.
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+# Installed explicitly first, with pip's resume-retry limit raised well above
+# its default of 5: this 824.8 MB wheel has repeatedly hit mid-download
+# connection drops on this pod. tensorrt's own setup.py re-installs this
+# exact pin as a subprocess step during its build (see --no-build-isolation
+# comment above) with no flags we control - pre-satisfying it here means
+# that inner step finds it already installed and skips the flaky download.
+pip install --resume-retries 20 tensorrt_libs==8.6.1 --index-url https://pypi.nvidia.com
 pip install --no-build-isolation tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com
 pip install \
     librosa tqdm filetype imageio opencv-python-headless scikit-image \

@@ -50,8 +50,16 @@ RUN git clone https://github.com/antgroup/ditto-talkinghead.git . \
 # doesn't include pip itself, so it fails with "No module named pip".
 # setuptools/wheel are already installed above, which --no-build-isolation
 # requires since there's no isolated overlay providing them here.
+# tensorrt_libs installed explicitly first, with pip's resume-retry limit
+# raised above its default of 5: this 824.8 MB wheel has repeatedly hit
+# mid-download connection drops in practice. tensorrt's own setup.py
+# re-installs this exact pin as an uncontrollable subprocess step during its
+# build (see --no-build-isolation comment above) - pre-satisfying it here
+# means that inner step finds it already installed and skips the download.
 RUN pip install \
         torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121 \
+    && pip install --resume-retries 20 \
+        tensorrt_libs==8.6.1 --index-url https://pypi.nvidia.com \
     && pip install --no-build-isolation \
         tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com \
     && pip install \
