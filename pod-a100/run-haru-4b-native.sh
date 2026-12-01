@@ -8,11 +8,20 @@ set -Eeuo pipefail
 # revision, same vllm serve command as the container path - just no container.
 #
 # Usage:
-#   export INTERNAL_API_KEY=$(openssl rand -hex 32)   # save it; proxyllm needs it too
+#   cp .env.example .env && chmod 600 .env   # fill in INTERNAL_API_KEY once with
+#                                              # `openssl rand -hex 32`'s real output
 #   ./run-haru-4b-native.sh
 #
 # Safe to re-run: skips the venv/clone steps if they already exist, and
 # re-checks out the pinned ref either way.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${SCRIPT_DIR}/.env" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "${SCRIPT_DIR}/.env"
+    set +a
+fi
 
 VENV_DIR="${HARU_VENV_DIR:-$HOME/envs/haru-4b}"
 SRC_DIR="${HARU_SRC_DIR:-$HOME/haru-src}"

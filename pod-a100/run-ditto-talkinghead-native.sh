@@ -8,7 +8,8 @@ set -Eeuo pipefail
 # container.
 #
 # Usage:
-#   export INTERNAL_API_KEY=<same key as haru-4b's, or a different one>
+#   cp .env.example .env && chmod 600 .env   # same .env run-haru-4b-native.sh
+#                                              # reads - one file, shared key
 #   ./run-ditto-talkinghead-native.sh
 #
 # Run this in a separate terminal/tmux pane from run-haru-4b-native.sh - both
@@ -16,10 +17,18 @@ set -Eeuo pipefail
 # venv/clone steps if they already exist, and re-checks out the pinned ref
 # either way.
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${SCRIPT_DIR}/.env" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "${SCRIPT_DIR}/.env"
+    set +a
+fi
+
 VENV_DIR="${DITTO_VENV_DIR:-$HOME/envs/ditto}"
 SRC_DIR="${DITTO_SRC_DIR:-$HOME/ditto-src}"
 DITTO_GIT_REF="c3e47eee2e626500017a0556b470d6d4182f85e8"
-SHIM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/services/ditto-talkinghead" && pwd)"
+SHIM_DIR="${SCRIPT_DIR}/services/ditto-talkinghead"
 
 : "${INTERNAL_API_KEY:?Set INTERNAL_API_KEY first}"
 DITTO_PORT="${DITTO_PORT:-8102}"
