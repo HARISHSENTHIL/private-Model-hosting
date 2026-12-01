@@ -45,6 +45,14 @@ test "$(git rev-parse HEAD)" = "${HARU_GIT_REF}" \
     || { echo "ERROR: Haru checkout did not land on ${HARU_GIT_REF}" >&2; exit 1; }
 pip install -e ./haru -e ./haru_vllm
 
+# haru_vllm.deploy prints a RELATIVE path ("haru_vllm/deploy/haru.yaml"), not
+# an absolute one - confirmed the hard way: running it from SRC_DIR resolved
+# to SRC_DIR/haru_vllm/deploy/haru.yaml, one directory level short of the
+# real file at SRC_DIR/haru_vllm/haru_vllm/deploy/haru.yaml. haru_vllm/README.md
+# upstream runs its own commands from inside haru_vllm/, not the repo root -
+# cd there so the relative path resolves the same way for us.
+cd "${SRC_DIR}/haru_vllm"
+
 exec vllm serve higurashi-ai/Haru-4B \
     --omni \
     --revision "${HARU_HF_REVISION}" \
