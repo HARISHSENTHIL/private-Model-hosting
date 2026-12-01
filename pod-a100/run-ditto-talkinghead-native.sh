@@ -36,6 +36,11 @@ DITTO_PORT="${DITTO_PORT:-8102}"
 if command -v apt-get >/dev/null 2>&1; then
     dpkg -s ffmpeg >/dev/null 2>&1 \
         || (apt-get update && apt-get install -y ffmpeg libgl1 libglib2.0-0)
+    # aria2's segmented multi-connection downloads reliably complete the
+    # tensorrt_libs wheel below where a single HTTP stream can't - see that
+    # comment for why.
+    command -v aria2c >/dev/null 2>&1 \
+        || (apt-get update && apt-get install -y aria2)
 fi
 
 if [[ ! -d "${VENV_DIR}" ]]; then
@@ -66,13 +71,21 @@ test "$(git rev-parse HEAD)" = "${DITTO_GIT_REF}" \
 # pip". --no-build-isolation makes tensorrt's setup.py build against this
 # venv directly, which does have a working pip.
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
-# Installed explicitly first, with pip's resume-retry limit raised well above
-# its default of 5: this 824.8 MB wheel has repeatedly hit mid-download
-# connection drops on this pod. tensorrt's own setup.py re-installs this
-# exact pin as a subprocess step during its build (see --no-build-isolation
-# comment above) with no flags we control - pre-satisfying it here means
-# that inner step finds it already installed and skips the flaky download.
-pip install --resume-retries 20 tensorrt_libs==8.6.1 --index-url https://pypi.nvidia.com
+# Installed explicitly first via aria2c rather than pip's own downloader:
+# confirmed the hard way that this 824.8 MB wheel reliably stalls at the
+# same byte offset on this pod's network no matter how many single-stream
+# resume attempts pip is given (even --resume-retries 20 still exhausted
+# every attempt at an identical point) - a single long-lived HTTP stream
+# doesn't survive here, but aria2c's segmented multi-connection download
+# does. tensorrt's own setup.py re-installs this exact pin as a subprocess
+# step during its build (see --no-build-isolation comment above) with no
+# flags we control - pre-satisfying it here means that inner step finds it
+# already installed and skips straight past the flaky download.
+TRT_LIBS_WHL="tensorrt_libs-8.6.1-py2.py3-none-manylinux_2_17_x86_64.whl"
+aria2c -x 8 -s 8 -k 1M --max-tries=0 --retry-wait=3 \
+    "https://pypi.nvidia.com/tensorrt-libs/${TRT_LIBS_WHL}"
+pip install "./${TRT_LIBS_WHL}"
+rm -f "./${TRT_LIBS_WHL}"
 pip install --no-build-isolation tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com
 pip install \
     librosa tqdm filetype imageio opencv-python-headless scikit-image \

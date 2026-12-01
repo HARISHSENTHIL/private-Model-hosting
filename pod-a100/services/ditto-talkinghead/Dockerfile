@@ -22,7 +22,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates git python3 python3-pip python3-venv ffmpeg \
-        libgl1 libglib2.0-0 \
+        libgl1 libglib2.0-0 aria2 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m venv /opt/venv \
@@ -50,16 +50,22 @@ RUN git clone https://github.com/antgroup/ditto-talkinghead.git . \
 # doesn't include pip itself, so it fails with "No module named pip".
 # setuptools/wheel are already installed above, which --no-build-isolation
 # requires since there's no isolated overlay providing them here.
-# tensorrt_libs installed explicitly first, with pip's resume-retry limit
-# raised above its default of 5: this 824.8 MB wheel has repeatedly hit
-# mid-download connection drops in practice. tensorrt's own setup.py
-# re-installs this exact pin as an uncontrollable subprocess step during its
-# build (see --no-build-isolation comment above) - pre-satisfying it here
-# means that inner step finds it already installed and skips the download.
+# tensorrt_libs installed explicitly first via aria2c rather than pip's own
+# downloader: this 824.8 MB wheel reliably stalls at the same byte offset
+# on the pod this was confirmed against, no matter how many single-stream
+# resume attempts pip is given (even --resume-retries 20 still exhausted
+# every attempt at an identical point) - a single long-lived HTTP stream
+# doesn't survive there, but aria2c's segmented multi-connection download
+# does. tensorrt's own setup.py re-installs this exact pin as an
+# uncontrollable subprocess step during its build (see --no-build-isolation
+# comment above) - pre-satisfying it here means that inner step finds it
+# already installed and skips the download.
 RUN pip install \
         torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121 \
-    && pip install --resume-retries 20 \
-        tensorrt_libs==8.6.1 --index-url https://pypi.nvidia.com \
+    && aria2c -x 8 -s 8 -k 1M --max-tries=0 --retry-wait=3 \
+        "https://pypi.nvidia.com/tensorrt-libs/tensorrt_libs-8.6.1-py2.py3-none-manylinux_2_17_x86_64.whl" \
+    && pip install ./tensorrt_libs-8.6.1-py2.py3-none-manylinux_2_17_x86_64.whl \
+    && rm -f ./tensorrt_libs-8.6.1-py2.py3-none-manylinux_2_17_x86_64.whl \
     && pip install --no-build-isolation \
         tensorrt==8.6.1 --extra-index-url https://pypi.nvidia.com \
     && pip install \
