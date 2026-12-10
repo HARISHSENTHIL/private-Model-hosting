@@ -6,7 +6,7 @@ node. The stack keeps prompts and outputs on infrastructure you control.
 | Service | Engine | GPUs | Endpoint |
 |---|---|---:|---|
 | Huihui Qwen3.8 27B | SGLang 0.5.19 | 0, TP=1 | `:8001/v1/chat/completions` |
-| FLUX.3 Image Klein (service `image-qwen`) | vLLM-Omni 0.34 | 3 | `:8002/v1/images/generations` (text-to-image), `:8002/v1/chat/completions` (editing) |
+| FLUX.3 Image Klein (service `image-flux3`) | vLLM-Omni 0.34 | 3 | `:8002/v1/images/generations` (text-to-image), `:8002/v1/chat/completions` (editing) |
 | LUSTIFY v10 Krea 2 Turbo | ComfyUI 0.43 + bounded shim | 2 | `:8003/v1/images/generations` |
 | Qwen3-VL-30B-A3B Instruct FP8 | SGLang 0.5.19 | 1, TP=1 | `:8004/v1/chat/completions` |
 | Hunyuan3D-2 turbo | in-process bounded shim | 2 (shared with LUSTIFY) | `:8005/v1/3d/generations` |
@@ -31,7 +31,7 @@ LUSTIFY/Krea 2 is not cleared for a general paid API, so LUSTIFY is behind the
 explicit Compose profile `restricted`. Hunyuan3D-2 is behind its own `gated`
 profile (an MAU threshold + EU/UK/South Korea exclusion, not a safety gate);
 its text-to-3D path additionally inherits FLUX.3 Klein's license terms since
-it calls `image-qwen` internally.
+it calls `image-flux3` internally.
 
 This repository supplies inference infrastructure. It does not by itself supply
 the age verification, consent/NCII controls, content moderation, abuse response,
@@ -73,14 +73,14 @@ docker compose up -d llm-huihui-qwen vlm-qwen3
 # FLUX.3 Klein: internal testing only until the output content filter is in
 # place. HF_TOKEN must belong to an account that accepted the FLUX Kommunity
 # License on https://huggingface.co/black-forest-labs/flux-3-image-klein.
-docker compose --profile flux3 build image-qwen
-docker compose --profile flux3 up -d image-qwen
+docker compose --profile flux3 build image-flux3
+docker compose --profile flux3 up -d image-flux3
 
 # Restricted/internal evaluation only until licensing and safety gates clear:
 docker compose --profile restricted build image-lustify
 docker compose --profile restricted up -d image-lustify
 
-# Gated: image-to-3D works alone; text-to-3D additionally needs image-qwen
+# Gated: image-to-3D works alone; text-to-3D additionally needs image-flux3
 # (FLUX.3 Klein, profile "flux3") running, and inherits its license terms.
 docker compose --profile gated build hunyuan3d-2
 docker compose --profile gated up -d hunyuan3d-2

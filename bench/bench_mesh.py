@@ -55,7 +55,7 @@ async def main() -> None:
     ap.add_argument(
         "--use-prompt",
         action="store_true",
-        help="exercise the text-to-3D path (requires image-qwen running) instead of image-to-3D",
+        help="exercise the text-to-3D path (requires image-flux3 running) instead of image-to-3D",
     )
     ap.add_argument(
         "--idle-reload-probe",

@@ -80,9 +80,9 @@ services:
       retries: 5
       start_period: 15m
 
-  # FLUX.3 Image Klein. The service keeps the name "image-qwen" because
-  # hunyuan3d-2 reaches it at http://image-qwen:8000 (IMAGE_QWEN_BASE_URL).
-  image-qwen:
+  # FLUX.3 Image Klein: text-to-image and image editing. hunyuan3d-2 reaches
+  # it at http://image-flux3:8000 (IMAGE_BASE_URL) for text-to-3D.
+  image-flux3:
     <<: *service-defaults
     platform: linux/amd64
     # Internal testing only until an output content filter sits in front of
@@ -90,7 +90,7 @@ services:
     # Remove this profile once that filter is in place.
     profiles: ["flux3"]
     build:
-      context: ./services/image-qwen
+      context: ./services/image-flux3
     environment:
       HF_TOKEN: ${HF_TOKEN:?HF_TOKEN must be set}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set}
@@ -168,11 +168,11 @@ services:
       HF_TOKEN: ${HF_TOKEN:?HF_TOKEN must be set}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set}
       # Internal Compose-network URL for the text-to-3D path's text->image
-      # step. Soft runtime dependency, not a hard `depends_on`: image-qwen
+      # step. Soft runtime dependency, not a hard `depends_on`: image-flux3
       # (FLUX.3 Klein) only starts under the separate "flux3" profile, so image-to-3D
       # keeps working with this service alone while text-to-3D 502s clearly
-      # if image-qwen isn't also running.
-      IMAGE_QWEN_BASE_URL: ${IMAGE_QWEN_BASE_URL:-http://image-qwen:8000}
+      # if image-flux3 isn't also running.
+      IMAGE_BASE_URL: ${IMAGE_BASE_URL:-http://image-flux3:8000}
       HUNYUAN3D_MAX_QUEUE_SIZE: ${HUNYUAN3D_MAX_QUEUE_SIZE:-16}
       HUNYUAN3D_JOB_TIMEOUT_SECONDS: ${HUNYUAN3D_JOB_TIMEOUT_SECONDS:-1200}
       HUNYUAN3D_IDLE_UNLOAD_SECONDS: ${HUNYUAN3D_IDLE_UNLOAD_SECONDS:-600}

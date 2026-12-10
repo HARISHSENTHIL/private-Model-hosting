@@ -1,4 +1,4 @@
-"""Contract checks for the FLUX.3 Image Klein deployment (service image-qwen)."""
+"""Contract checks for the FLUX.3 Image Klein deployment (service image-flux3)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
-SERVICE = ROOT / "services" / "image-qwen"
+SERVICE = ROOT / "services" / "image-flux3"
 DOCKERFILE = (SERVICE / "Dockerfile").read_text()
 ENTRYPOINT = (SERVICE / "entrypoint.sh").read_text()
 COMPOSE = (ROOT / "docker-compose.yml").read_text()
@@ -50,7 +50,7 @@ def test_serve_command_contract() -> None:
 
 
 def test_compose_keeps_port_gpu_and_service_name() -> None:
-    block = _compose_service_block("image-qwen")
+    block = _compose_service_block("image-flux3")
     assert ':8002:8000"' in block
     assert 'device_ids: ["3"]' in block
     assert 'profiles: ["flux3"]' in block
@@ -67,7 +67,20 @@ def test_hunyuan_text_to_3d_request_fits_flux() -> None:
     assert '"negative_prompt"' not in shim
 
 
+def test_hunyuan_reaches_flux_by_its_service_name() -> None:
+    shim = (ROOT / "services" / "hunyuan3d-2" / "shim.py").read_text()
+    assert 'os.environ.get("IMAGE_BASE_URL", "http://image-flux3:8000")' in shim
+    hunyuan = _compose_service_block("hunyuan3d-2")
+    assert "IMAGE_BASE_URL: ${IMAGE_BASE_URL:-http://image-flux3:8000}" in hunyuan
+    # The old variable must not be read anywhere: a stale value left in a
+    # server's .env would otherwise point Hunyuan at a service that is gone.
+    assert "IMAGE_QWEN_BASE_URL" not in shim
+    assert "IMAGE_QWEN_BASE_URL" not in hunyuan
+    assert "image-qwen" not in COMPOSE
+
+
 def test_example_env_uses_flux_setting() -> None:
     content = (ROOT / ".env.example").read_text()
     assert "FLUX_MAX_NUM_SEQS=1" in content
     assert "QWEN_IMAGE_MAX_NUM_SEQS" not in content
+    assert "IMAGE_BASE_URL=http://image-flux3:8000" in content

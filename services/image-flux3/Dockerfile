@@ -1,9 +1,6 @@
 # FLUX.3 Image Klein (black-forest-labs/flux-3-image-klein) on vLLM-Omni.
-#
-# The directory and Compose service keep the name "image-qwen" on purpose:
-# hunyuan3d-2's text-to-3D path reaches this service at
-# http://image-qwen:8000 (IMAGE_QWEN_BASE_URL). Rename both together if the
-# service is ever renamed.
+# Compose service "image-flux3"; hunyuan3d-2's text-to-3D path reaches it at
+# http://image-flux3:8000 (IMAGE_BASE_URL).
 #
 # v0.34.0 is the first vLLM-Omni release with FLUX.3 Klein support ("FLUX.3
 # (Klein) with a native BF16 pipeline" in the v0.34.0 release notes,

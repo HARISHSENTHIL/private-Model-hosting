@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Measure real per-image latency and queuing behavior for the two self-hosted
-image services (image-qwen = FLUX.3 Klein, image-lustify), so docs/ARCHITECTURE.md's
+image services (image-flux3 = FLUX.3 Klein, image-lustify), so docs/ARCHITECTURE.md's
 "per-image latency not yet measured" caveat can be replaced with a real
 number.
 

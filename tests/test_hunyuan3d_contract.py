@@ -100,7 +100,7 @@ def test_example_env_documents_hunyuan3d_vars() -> None:
     content = (ROOT / ".env.example").read_text()
     assert "HUNYUAN3D_MAX_QUEUE_SIZE" in content
     assert "HUNYUAN3D_IDLE_UNLOAD_SECONDS" in content
-    assert "IMAGE_QWEN_BASE_URL" in content
+    assert "IMAGE_BASE_URL" in content
 
 
 def test_requires_exactly_one_of_prompt_or_image_b64() -> None:

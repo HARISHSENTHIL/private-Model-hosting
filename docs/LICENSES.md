@@ -9,7 +9,7 @@ Last checked: 2026-11-03. This is engineering tracking, not legal advice.
   serving, subject to product safety and applicable law.
 - Source: https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated
 
-## FLUX.3 Image Klein (GPU 3, service `image-qwen`)
+## FLUX.3 Image Klein (GPU 3, service `image-flux3`)
 
 Replaced Qwen Image 2.1 (Qwen Research License, non-commercial only) on
 2026-12-10. The product team reviewed this license and accepted it.
@@ -84,7 +84,7 @@ This checkpoint is a derivative of Krea 2 and has two independent gates.
 - Status: **commercially usable today for the image-to-3D path**, subject to
   MAU tracking and the geo-exclusion being enforced before public launch.
   Engineering tracking only — counsel should confirm before relying on this.
-- **Text-to-3D path is a special case**: it depends on `image-qwen` output
+- **Text-to-3D path is a special case**: it depends on `image-flux3` output
   (FLUX.3 Image Klein since 2026-12-10) as an intermediate preprocessing step
   (see `docs/ARCHITECTURE.md` -> Gated 3D). Therefore **the text-to-3D path
   inherits the FLUX Kommunity License terms in the section above** (revenue

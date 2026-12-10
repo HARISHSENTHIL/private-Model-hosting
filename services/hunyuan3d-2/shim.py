@@ -41,7 +41,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 from model_downloader import MODELS_ROOT
 
 INTERNAL_API_KEY = os.environ["INTERNAL_API_KEY"]
-IMAGE_QWEN_BASE_URL = os.environ.get("IMAGE_QWEN_BASE_URL", "http://image-qwen:8000")
+IMAGE_BASE_URL = os.environ.get("IMAGE_BASE_URL", "http://image-flux3:8000")
 
 MAX_QUEUE_SIZE = int(os.environ.get("HUNYUAN3D_MAX_QUEUE_SIZE", "16"))
 JOB_TIMEOUT_SECONDS = int(os.environ.get("HUNYUAN3D_JOB_TIMEOUT_SECONDS", "1200"))
@@ -242,8 +242,8 @@ def _text_to_image(prompt: str) -> "Image.Image":
     # job at a time, so there is no second job this could be blocking.
     try:
         response = httpx.post(
-            f"{IMAGE_QWEN_BASE_URL}/v1/images/generations",
-            # image-qwen now serves FLUX.3 Klein. Ask for b64_json explicitly
+            f"{IMAGE_BASE_URL}/v1/images/generations",
+            # image-flux3 serves FLUX.3 Klein. Ask for b64_json explicitly
             # (vLLM-Omni's FLUX.3 example does); never send guidance_scale or
             # negative_prompt, which the distilled package rejects.
             json={
@@ -259,7 +259,7 @@ def _text_to_image(prompt: str) -> "Image.Image":
         b64 = response.json()["data"][0]["b64_json"]
     except httpx.HTTPError as exc:
         raise HTTPException(
-            status_code=502, detail="upstream image model (image-qwen) is unavailable"
+            status_code=502, detail="upstream image model (image-flux3) is unavailable"
         ) from exc
     except (KeyError, IndexError, ValueError) as exc:
         raise HTTPException(
@@ -286,7 +286,7 @@ def _run_generation_job(job: GenerationJob) -> bytes:
 
     # Matches gradio_app.py's own default behavior: run background removal
     # only when the image has no alpha channel yet (a plain photo, or
-    # image-qwen's (FLUX.3 Klein) text-to-3D output, both decode as PIL mode "RGB"). An
+    # FLUX.3 Klein's text-to-3D output, both decode as PIL mode "RGB"). An
     # already-segmented PNG (mode "RGBA"/"LA"/"P" with transparency) is left
     # as-is.
     if image.mode == "RGB":

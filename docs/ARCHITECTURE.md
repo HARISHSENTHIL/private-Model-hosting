@@ -8,7 +8,7 @@ Last verified against upstream documentation: 2026-11-03.
 proxyllm / private reverse proxy
   ├─ chat  :8001 → SGLang → Huihui Qwen3.8 27B on GPU 0
   ├─ chat  :8004 → SGLang → Qwen3-VL-30B-A3B Instruct FP8 on GPU 1  (public: qtextvl.heyopen.ai)
-  ├─ image :8002 → vLLM-Omni → FLUX.3 Image Klein on GPU 3  (service name: image-qwen)
+  ├─ image :8002 → vLLM-Omni → FLUX.3 Image Klein on GPU 3  (service name: image-flux3)
   ├─ image :8003 → bounded FastAPI shim → ComfyUI → LUSTIFY on GPU 2
   └─ 3d    :8005 → bounded FastAPI shim → in-process Hunyuan3D-2 turbo on GPU 2
 ```
@@ -77,9 +77,9 @@ the model family's chat template, not guaranteed stable across releases.
 ### General image: FLUX.3 Image Klein on vLLM-Omni 0.34
 
 FLUX.3 Image Klein replaced Qwen Image 2.1 on 2026-12-10 because Qwen Image
-2.1's research license blocks paid traffic. The Compose service and directory
-keep the name `image-qwen` so hunyuan3d-2's `IMAGE_QWEN_BASE_URL` still
-resolves; rename both together if needed.
+2.1's research license blocks paid traffic. The Compose service is
+`image-flux3` (formerly `image-qwen`); hunyuan3d-2 reaches it through
+`IMAGE_BASE_URL` (formerly `IMAGE_QWEN_BASE_URL`, which is no longer read).
 
 vLLM-Omni v0.34.0 is the first release with FLUX.3 Klein support (native BF16
 pipeline). The image is pinned by digest. The entrypoint downloads only the
@@ -189,13 +189,13 @@ digest.
 
 v1 supports both image-to-3D (native turbo-checkpoint input) and text-to-3D.
 Text-to-3D is **not** a second bundled model: the shim calls the already-running
-`image-qwen` service internally over the Compose network
-(`IMAGE_QWEN_BASE_URL`, default `http://image-qwen:8000`) to turn the prompt
+`image-flux3` service internally over the Compose network
+(`IMAGE_BASE_URL`, default `http://image-flux3:8000`) to turn the prompt
 into an image first, then runs the normal image-to-3D path on that image.
 This is a soft runtime dependency, not a hard Compose `depends_on` —
-`image-qwen` (FLUX.3 Klein) only starts under the separate `flux3` profile, so
+`image-flux3` (FLUX.3 Klein) only starts under the separate `flux3` profile, so
 image-to-3D keeps working standalone while text-to-3D fails clearly (502) if
-`image-qwen` isn't also running. Because of this, **the text-to-3D path
+`image-flux3` isn't also running. Because of this, **the text-to-3D path
 additionally inherits FLUX.3 Klein's license terms** (FLUX Kommunity License),
 even though the image-to-3D path does not — see `docs/LICENSES.md`.
 
@@ -233,11 +233,11 @@ size for the real prompt/resolution mix. Keep 15–20% HBM headroom.
 - Metrics: SGLang and vLLM native metrics; LUSTIFY and Hunyuan3D-2 at `/metrics`.
 - Model caches persist on host NVMe. Generated LUSTIFY files use a bounded
   tmpfs and are removed after delivery.
-- Compose's default profile starts the LLM and VLM. FLUX.3 Klein (`image-qwen`)
+- Compose's default profile starts the LLM and VLM. FLUX.3 Klein (`image-flux3`)
   requires the `flux3` profile until its output content filter is in place,
   LUSTIFY requires the `restricted` profile, and Hunyuan3D-2 requires the
   `gated` profile (its text-to-3D path also needs `flux3` running for
-  `image-qwen`).
+  `image-flux3`).
 
 ## Required production work outside this repository
 
