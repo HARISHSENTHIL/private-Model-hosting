@@ -80,20 +80,27 @@ services:
       retries: 5
       start_period: 15m
 
+  # FLUX.3 Image Klein. The service keeps the name "image-qwen" because
+  # hunyuan3d-2 reaches it at http://image-qwen:8000 (IMAGE_QWEN_BASE_URL).
   image-qwen:
     <<: *service-defaults
     platform: linux/amd64
-    profiles: ["research"]
+    # Internal testing only until an output content filter sits in front of
+    # this port (FLUX Kommunity License section 2.e, see docs/LICENSES.md).
+    # Remove this profile once that filter is in place.
+    profiles: ["flux3"]
     build:
       context: ./services/image-qwen
     environment:
       HF_TOKEN: ${HF_TOKEN:?HF_TOKEN must be set}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set}
-      QWEN_IMAGE_MAX_NUM_SEQS: ${QWEN_IMAGE_MAX_NUM_SEQS:-1}
+      FLUX_MAX_NUM_SEQS: ${FLUX_MAX_NUM_SEQS:-1}
+      HF_HOME: /models/.hf-home
     ports:
       - "${PRIVATE_BIND_ADDRESS:-127.0.0.1}:8002:8000"
     volumes:
-      - ${MODEL_CACHE_DIR:?MODEL_CACHE_DIR must be set}/qwen-image:/root/.cache/huggingface
+      # New directory: the old qwen-image cache is left untouched for rollback.
+      - ${MODEL_CACHE_DIR:?MODEL_CACHE_DIR must be set}/flux3-klein:/models
     ipc: host
     shm_size: "16gb"
     ulimits:
@@ -162,7 +169,7 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set}
       # Internal Compose-network URL for the text-to-3D path's text->image
       # step. Soft runtime dependency, not a hard `depends_on`: image-qwen
-      # only starts under the separate "research" profile, so image-to-3D
+      # (FLUX.3 Klein) only starts under the separate "flux3" profile, so image-to-3D
       # keeps working with this service alone while text-to-3D 502s clearly
       # if image-qwen isn't also running.
       IMAGE_QWEN_BASE_URL: ${IMAGE_QWEN_BASE_URL:-http://image-qwen:8000}

@@ -8,7 +8,7 @@ Last verified against upstream documentation: 2026-11-03.
 proxyllm / private reverse proxy
   ├─ chat  :8001 → SGLang → Huihui Qwen3.8 27B on GPU 0
   ├─ chat  :8004 → SGLang → Qwen3-VL-30B-A3B Instruct FP8 on GPU 1  (public: qtextvl.heyopen.ai)
-  ├─ image :8002 → vLLM-Omni → Qwen Image 2.1 on GPU 3
+  ├─ image :8002 → vLLM-Omni → FLUX.3 Image Klein on GPU 3  (service name: image-qwen)
   ├─ image :8003 → bounded FastAPI shim → ComfyUI → LUSTIFY on GPU 2
   └─ 3d    :8005 → bounded FastAPI shim → in-process Hunyuan3D-2 turbo on GPU 2
 ```
@@ -74,21 +74,36 @@ verbatim as plain text with `finish_reason: "stop"` instead of
 Qwen3-VL checkpoint revision ever changes, since parser names are tied to
 the model family's chat template, not guaranteed stable across releases.
 
-### General image: vLLM-Omni 0.32
+### General image: FLUX.3 Image Klein on vLLM-Omni 0.34
 
-Qwen's official Qwen-Image-2.1 repository documents vLLM-Omni online serving,
-step-wise execution, request/step continuous batching, prefix-KV reuse, CUDA
-graphs, and OpenAI-compatible image routes. Those features directly address the
-concurrency and thread-safety problems of the former single-process Diffusers
-wrapper.
+FLUX.3 Image Klein replaced Qwen Image 2.1 on 2026-12-10 because Qwen Image
+2.1's research license blocks paid traffic. The Compose service and directory
+keep the name `image-qwen` so hunyuan3d-2's `IMAGE_QWEN_BASE_URL` still
+resolves; rename both together if needed.
 
-The service pins Qwen Image to revision
-`d26bb61231c349cf6b7896fa83353113880e1ba3` and runs BF16 on GPU 3 with
-step-wise execution. Four active sequences
-and 32 waiting requests are initial limits. Reduce active sequences if 2K/edit
-workloads approach GPU memory limits; increase only after a measured soak test.
+vLLM-Omni v0.34.0 is the first release with FLUX.3 Klein support (native BF16
+pipeline). The image is pinned by digest. The entrypoint downloads only the
+native package at Hugging Face revision
+`3b767ff9b5261d71645e2ec49d87d298d955238d` (root `config.json`,
+`manifest.json`, `model.safetensors`, `ae.safetensors` and `text_encoder/`,
+about 20 GB) and skips the duplicate Diffusers layout and the fp8r/nvfp4
+variants. A marker file lets restarts skip Hugging Face.
 
-The official vLLM-Omni 0.32 image uses CUDA 13.0. Upgrade the host driver before
+The checkpoint is the distilled (flow-map) package: a fixed 16-step schedule
+with no classifier-free guidance. Requests must not send `guidance_scale` or a
+non-empty `negative_prompt`. Text-to-image uses `/v1/images/generations`
+(`data[0].b64_json`); editing uses `/v1/chat/completions` with up to 10
+reference images as `image_url` parts, and returns the image in
+`choices[0].message.content[0].image_url.url`. vLLM's recipe reports about
+19 GiB of GPU memory for the BF16 package on GB200; H100 numbers have not been
+measured here yet.
+
+`--step-execution` and `--dtype` are not passed: neither is documented for
+FLUX.3 in v0.34.0. Check `vllm serve --help` in the image and benchmark before
+adding them. BFL's optional prompt upsampler (flux-3-image-klein-pup) is not
+deployed; the HeyChat app's own prompt enhancer covers that role.
+
+The vLLM-Omni image needs a CUDA 13 driver. Upgrade the host driver before
 deployment if it cannot start CUDA 13 containers.
 
 ### Restricted image: native ComfyUI 0.43
@@ -178,12 +193,11 @@ Text-to-3D is **not** a second bundled model: the shim calls the already-running
 (`IMAGE_QWEN_BASE_URL`, default `http://image-qwen:8000`) to turn the prompt
 into an image first, then runs the normal image-to-3D path on that image.
 This is a soft runtime dependency, not a hard Compose `depends_on` —
-`image-qwen` only starts under the separate `research` profile, so
+`image-qwen` (FLUX.3 Klein) only starts under the separate `flux3` profile, so
 image-to-3D keeps working standalone while text-to-3D fails clearly (502) if
 `image-qwen` isn't also running. Because of this, **the text-to-3D path
-additionally inherits `image-qwen`'s (Qwen Image 2.1) non-commercial license
-restriction**, even though the image-to-3D path does not — see
-`docs/LICENSES.md`.
+additionally inherits FLUX.3 Klein's license terms** (FLUX Kommunity License),
+even though the image-to-3D path does not — see `docs/LICENSES.md`.
 
 The service is in Compose's explicit `gated` profile — intentionally a
 different profile name from LUSTIFY's `restricted`, since the gating reason
@@ -198,8 +212,8 @@ NSFW/safety review).
 | LLM total queued | 128 | reject at engine limit |
 | VLM active requests | 16 | queued by SGLang |
 | VLM total queued | 64 | reject at engine limit |
-| Qwen Image scheduler capacity | 3 (testing, was 1) | step-wise scheduled |
-| Qwen Image waiting queue | Not bounded by the engine | Bound it in the upstream API gateway |
+| FLUX.3 Klein scheduler capacity (`FLUX_MAX_NUM_SEQS`) | 1 | scheduled by vLLM-Omni |
+| FLUX.3 Klein waiting queue | Not bounded by the engine | Bound it in the upstream API gateway |
 | LUSTIFY active renders | 1 | queued by shim |
 | LUSTIFY waiting queue | 32 | HTTP 503 + `Retry-After` |
 | Hunyuan3D-2 active generations | 1 | queued by shim's worker thread |
@@ -219,10 +233,11 @@ size for the real prompt/resolution mix. Keep 15–20% HBM headroom.
 - Metrics: SGLang and vLLM native metrics; LUSTIFY and Hunyuan3D-2 at `/metrics`.
 - Model caches persist on host NVMe. Generated LUSTIFY files use a bounded
   tmpfs and are removed after delivery.
-- Compose's default profile starts only the LLM. Qwen Image requires the
-  `research` profile, LUSTIFY requires the `restricted` profile, and
-  Hunyuan3D-2 requires the `gated` profile (its text-to-3D path also needs
-  `research` running for `image-qwen`).
+- Compose's default profile starts the LLM and VLM. FLUX.3 Klein (`image-qwen`)
+  requires the `flux3` profile until its output content filter is in place,
+  LUSTIFY requires the `restricted` profile, and Hunyuan3D-2 requires the
+  `gated` profile (its text-to-3D path also needs `flux3` running for
+  `image-qwen`).
 
 ## Required production work outside this repository
 
@@ -249,8 +264,9 @@ revert; never mutate a version tag in place.
 
 - SGLang Qwen3.8 serving example: https://github.com/sgl-project/sglang/blob/main/docs/docs/get-started/examples.mdx
 - SGLang 0.5.19 release: https://github.com/sgl-project/sglang/releases/tag/v0.5.19
-- Qwen Image 2.1: https://github.com/QwenLM/Qwen-Image-2.1
-- vLLM-Omni Qwen Image recipe: https://github.com/vllm-project/vllm-omni/blob/main/recipes/Qwen/Qwen-Image-2.1.md
+- FLUX.3 Image Klein: https://huggingface.co/black-forest-labs/flux-3-image-klein
+- vLLM-Omni FLUX.3 serving example (v0.34.0): https://github.com/vllm-project/vllm-omni/tree/v0.34.0/examples/online_serving/flux3
+- vLLM FLUX.3 Klein recipe: https://recipes.vllm.ai/black-forest-labs/flux-3-image-klein
 - ComfyUI Krea 2 guide: https://docs.comfy.org/tutorials/image/krea/krea-2
 - Hunyuan3D-2 code: https://github.com/Tencent-Hunyuan/Hunyuan3D-2
 - Hunyuan3D-2 weights: https://huggingface.co/tencent/Hunyuan3D-2

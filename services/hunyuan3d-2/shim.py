@@ -243,7 +243,15 @@ def _text_to_image(prompt: str) -> "Image.Image":
     try:
         response = httpx.post(
             f"{IMAGE_QWEN_BASE_URL}/v1/images/generations",
-            json={"prompt": prompt, "n": 1, "size": "1024x1024"},
+            # image-qwen now serves FLUX.3 Klein. Ask for b64_json explicitly
+            # (vLLM-Omni's FLUX.3 example does); never send guidance_scale or
+            # negative_prompt, which the distilled package rejects.
+            json={
+                "prompt": prompt,
+                "n": 1,
+                "size": "1024x1024",
+                "response_format": "b64_json",
+            },
             headers={"Authorization": f"Bearer {INTERNAL_API_KEY}"},
             timeout=180,
         )
@@ -278,7 +286,7 @@ def _run_generation_job(job: GenerationJob) -> bytes:
 
     # Matches gradio_app.py's own default behavior: run background removal
     # only when the image has no alpha channel yet (a plain photo, or
-    # image-qwen's text-to-3D output, both decode as PIL mode "RGB"). An
+    # image-qwen's (FLUX.3 Klein) text-to-3D output, both decode as PIL mode "RGB"). An
     # already-segmented PNG (mode "RGBA"/"LA"/"P" with transparency) is left
     # as-is.
     if image.mode == "RGB":

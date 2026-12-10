@@ -9,17 +9,37 @@ Last checked: 2026-11-03. This is engineering tracking, not legal advice.
   serving, subject to product safety and applicable law.
 - Source: https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated
 
-## Qwen Image 2.1
+## FLUX.3 Image Klein (GPU 3, service `image-qwen`)
 
-- License: Qwen Research License, not Apache-2.0.
-- The license limits the granted rights to non-commercial research/evaluation
-  unless a separate commercial license is obtained from Qwen.
-- Status: **blocked for paid/commercial traffic**. Contact
-  `model-business@notice.qwencloud.com` and retain the signed approval before
-  enabling it in a paid privacy tier.
+Replaced Qwen Image 2.1 (Qwen Research License, non-commercial only) on
+2026-12-10. The product team reviewed this license and accepted it.
+
+- License: FLUX Kommunity License v1.0. Gated on Hugging Face: the account
+  behind `HF_TOKEN` must accept it and BFL's Acceptable Use Policy.
+- Commercial use of outputs, and running the model in production to generate
+  them, is allowed only while the company plus affiliates stay under
+  US$5,000,000 gross annualized revenue, "at any time" (sections 1.e, 2.a).
+  Above that, a separate BFL license is required (section 2.b).
+- Obligations:
+  - Content filtering or human review of outputs before distribution
+    (section 2.e(i)). The vLLM-Omni path does not include BFL's NSFW
+    classifier, so this deployment needs its own output filter. Until it
+    exists, the service stays in the `flux3` Compose profile for internal
+    testing only.
+  - AI-generated disclosure where applicable law requires it (section 2.e(ii)).
+  - No CSAM, non-consensual intimate images, digital replicas or
+    rights-of-publicity violations, biometrics, surveillance or military use
+    (section 4.a).
+  - No use of outputs to train a competing image model (section 4.b).
+  - Do not remove notices or circumvent usage restrictions (sections 4.c-d).
+- BFL may terminate the license at any time on notice (section 8.b); keep a
+  fallback model ready (FLUX.2 Klein 4B is Apache-2.0).
+- Not yet reviewed: BFL's Acceptable Use Policy text and whether it limits
+  adult content (https://bfl.ai/legal/usage-policy).
 - Sources:
-  - https://huggingface.co/Qwen/Qwen-Image-2.1
-  - https://github.com/QwenLM/Qwen-Image-2.1
+  - https://huggingface.co/black-forest-labs/flux-3-image-klein
+  - https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md
+  - https://bfl.ai/licensing
 
 ## LUSTIFY v10 / Krea 2
 
@@ -64,16 +84,13 @@ This checkpoint is a derivative of Krea 2 and has two independent gates.
 - Status: **commercially usable today for the image-to-3D path**, subject to
   MAU tracking and the geo-exclusion being enforced before public launch.
   Engineering tracking only — counsel should confirm before relying on this.
-- **Text-to-3D path is a special case**: it depends on `image-qwen` (Qwen
-  Image 2.1) output as an intermediate preprocessing step (see
-  `docs/ARCHITECTURE.md` -> Gated 3D). Qwen Image 2.1 is non-commercial-only
-  per the section above. Therefore **the text-to-3D path inherits Qwen
-  Image's non-commercial restriction and is blocked for paid/commercial
-  traffic**, even though the image-to-3D path on the same service is not,
-  until Qwen Image's commercial license is separately obtained. Do not treat
+- **Text-to-3D path is a special case**: it depends on `image-qwen` output
+  (FLUX.3 Image Klein since 2026-12-10) as an intermediate preprocessing step
+  (see `docs/ARCHITECTURE.md` -> Gated 3D). Therefore **the text-to-3D path
+  inherits the FLUX Kommunity License terms in the section above** (revenue
+  threshold, output filtering), on top of Hunyuan3D-2's own. Do not treat
   Hunyuan3D-2 as a single uniformly-licensed feature — gate the two input
-  paths independently if MAU/commercial launch happens before Qwen Image's
-  license clears.
+  paths independently if their license status differs.
 - The service remains in Compose's explicit `gated` profile (distinct from
   LUSTIFY's `restricted` — this is an MAU/geo gate, not a safety gate).
 - Sources:
@@ -82,7 +99,11 @@ This checkpoint is a derivative of Krea 2 and has two independent gates.
 
 ## Launch checklist
 
-- [ ] Signed Qwen Image commercial license retained.
+- [ ] FLUX.3 Klein output content filter in front of port 8002, then the
+      `flux3` Compose profile removed.
+- [ ] FLUX.3 Klein: company + affiliate revenue tracked against the US$5M
+      threshold; BFL license in place before crossing it.
+- [ ] BFL Acceptable Use Policy reviewed against HeyChat's image use cases.
 - [ ] Written LUSTIFY author permission for the intended API/business model.
 - [ ] Krea enterprise license if the revenue threshold applies.
 - [ ] Counsel confirms all checkpoint/base-model terms and jurisdictions.
@@ -92,5 +113,5 @@ This checkpoint is a derivative of Krea 2 and has two independent gates.
 - [ ] Hunyuan3D-2 MAU tracking in place and reviewed before crossing
       1,000,000 monthly active users.
 - [ ] Hunyuan3D-2 geo-block for EU/UK/South Korea enforced at ingress.
-- [ ] Hunyuan3D-2's text-to-3D path kept gated to non-commercial use (or
-      disabled for paid tiers) until Qwen Image's commercial license clears.
+- [ ] Hunyuan3D-2's text-to-3D path launched only once FLUX.3 Klein's
+      obligations above are met.
