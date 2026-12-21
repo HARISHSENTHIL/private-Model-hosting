@@ -6,7 +6,6 @@ node. The stack keeps prompts and outputs on infrastructure you control.
 | Service | Engine | GPUs | Endpoint |
 |---|---|---:|---|
 | Huihui Qwen3.8 27B | SGLang 0.5.19 | 0, TP=1 | `:8001/v1/chat/completions` |
-| FLUX.3 Image Klein (service `image-flux3`) | vLLM-Omni 0.34 | 3 | `:8002/v1/images/generations` (text-to-image), `:8002/v1/chat/completions` (editing) |
 | LUSTIFY v10 Krea 2 Turbo | ComfyUI 0.43 + bounded shim | 2 | `:8003/v1/images/generations` |
 | Qwen3-VL-30B-A3B Instruct FP8 | SGLang 0.5.19 | 1, TP=1 | `:8004/v1/chat/completions` |
 | Hunyuan3D-2 turbo | in-process bounded shim | 2 (shared with LUSTIFY) | `:8005/v1/3d/generations` |
@@ -24,14 +23,10 @@ bounded admission controls; FLUX.3 Klein needs an upstream bounded API gateway.
 ## Production gates
 
 Read [`docs/LICENSES.md`](docs/LICENSES.md) before starting either image model.
-FLUX.3 Image Klein (FLUX Kommunity License) replaced Qwen Image 2.1 on GPU 3
-on 2026-12-10. It is behind the Compose profile `flux3` until an output content
-filter is in front of port 8002, which the license requires (section 2.e).
-LUSTIFY/Krea 2 is not cleared for a general paid API, so LUSTIFY is behind the
+FLUX.3 Image Klein now lives in `pod-a100/` (see `pod-a100/README.md`), not in
+this stack. LUSTIFY/Krea 2 is not cleared for a general paid API, so LUSTIFY is behind the
 explicit Compose profile `restricted`. Hunyuan3D-2 is behind its own `gated`
-profile (an MAU threshold + EU/UK/South Korea exclusion, not a safety gate);
-its text-to-3D path additionally inherits FLUX.3 Klein's license terms since
-it calls `image-flux3` internally.
+profile (an MAU threshold + EU/UK/South Korea exclusion, not a safety gate).
 
 This repository supplies inference infrastructure. It does not by itself supply
 the age verification, consent/NCII controls, content moderation, abuse response,
@@ -70,24 +65,18 @@ required approvals described above.
 docker compose build llm-huihui-qwen vlm-qwen3
 docker compose up -d llm-huihui-qwen vlm-qwen3
 
-# FLUX.3 Klein: internal testing only until the output content filter is in
-# place. HF_TOKEN must belong to an account that accepted the FLUX Kommunity
-# License on https://huggingface.co/black-forest-labs/flux-3-image-klein.
-docker compose --profile flux3 build image-flux3
-docker compose --profile flux3 up -d image-flux3
-
 # Restricted/internal evaluation only until licensing and safety gates clear:
 docker compose --profile restricted build image-lustify
 docker compose --profile restricted up -d image-lustify
 
-# Gated: image-to-3D works alone; text-to-3D additionally needs image-flux3
-# (FLUX.3 Klein, profile "flux3") running, and inherits its license terms.
+# Gated: image-to-3D works alone; text-to-3D additionally needs an image
+# server reachable at IMAGE_BASE_URL.
 docker compose --profile gated build hunyuan3d-2
 docker compose --profile gated up -d hunyuan3d-2
 ```
 
 First startup downloads roughly 56 GB for the LLM, 30 GB for the VLM, about
-20 GB for FLUX.3 Klein, about 34 GB for LUSTIFY, and about 15 GB for Hunyuan3D-2.
+34 GB for LUSTIFY, and about 15 GB for Hunyuan3D-2.
 Health-check start periods account for this, but actual download time
 depends on the host connection.
 
@@ -101,13 +90,6 @@ docker compose logs -f llm-huihui-qwen
 - SGLang continuously batches LLM tokens. `LLM_MAX_RUNNING_REQUESTS` caps the
   active batch and `LLM_MAX_QUEUED_REQUESTS` rejects overload instead of growing
   memory without bound.
-- vLLM-Omni serves FLUX.3 Klein. `FLUX_MAX_NUM_SEQS` controls scheduler
-  capacity; start at `1` and raise only after a benchmark. The engine does not
-  expose a bounded waiting queue, so enforce the public request and queue
-  limits in an upstream API gateway before production use. Do not send
-  `guidance_scale` or a non-empty `negative_prompt`: the distilled package
-  rejects them. Editing uses `/v1/chat/completions` with up to 10 reference
-  images as `image_url` data URIs.
 - ComfyUI renders one LUSTIFY image at a time. The shim keeps a bounded FCFS
   queue and returns HTTP 503 with `Retry-After` when full.
 - Hunyuan3D-2's single worker thread generates one mesh at a time; the shim
