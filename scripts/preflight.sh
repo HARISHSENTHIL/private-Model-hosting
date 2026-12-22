@@ -49,7 +49,7 @@ fi
 
 install -d -m 0750 \
     "${MODEL_CACHE_DIR}/huihui-qwen" \
-    "${MODEL_CACHE_DIR}/vlm-qwen3" \
+    "${MODEL_CACHE_DIR}/qwen-image" \
     "${MODEL_CACHE_DIR}/lustify" \
     "${MODEL_CACHE_DIR}/hunyuan3d-2"
 

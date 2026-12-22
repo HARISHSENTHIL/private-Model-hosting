@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Measure real per-image latency and queuing behavior for the two self-hosted
-image services (image-flux3 = FLUX.3 Klein, image-lustify), so docs/ARCHITECTURE.md's
+image services (image-qwen, image-lustify), so docs/ARCHITECTURE.md's
 "per-image latency not yet measured" caveat can be replaced with a real
 number.
 
@@ -29,12 +29,7 @@ async def _one_image(client: httpx.AsyncClient, url: str) -> float:
     start = time.monotonic()
     resp = await client.post(
         "/v1/images/generations",
-        json={
-            "prompt": PROMPT,
-            "n": 1,
-            "size": "1024x1024",
-            "response_format": "b64_json",
-        },
+        json={"prompt": PROMPT, "n": 1, "size": "1024x1024"},
         timeout=180,
     )
     resp.raise_for_status()
