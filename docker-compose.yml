@@ -124,8 +124,9 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set}
       FLUX_MAX_NUM_SEQS: ${FLUX_MAX_NUM_SEQS:-1}
       HF_HOME: /models/.hf-home
+      HF_HUB_DISABLE_XET: ${HF_HUB_DISABLE_XET:-}
     ports:
-      - "${PRIVATE_BIND_ADDRESS:-127.0.0.1}:8006:8000"
+      - "${PRIVATE_BIND_ADDRESS:-127.0.0.1}:${FLUX_HOST_PORT:-8006}:8000"
     volumes:
       - ${MODEL_CACHE_DIR:?MODEL_CACHE_DIR must be set}/flux3-klein:/models
     ipc: host

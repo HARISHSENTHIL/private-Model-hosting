@@ -47,3 +47,15 @@ def test_flux_build_context_is_the_shared_pod_service():
     assert (context / "entrypoint.sh").is_file()
     assert (context / "Dockerfile").is_file()
 
+
+
+def test_flux_host_port_can_take_over_qwens_port_when_qwen_is_stopped(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("FLUX_HOST_PORT", "8002")
+    flux = compose_config("flux3")["services"]["image-flux3"]
+    assert host_ports(flux) == {"8002"}
+
+
+def test_flux_passes_hf_hub_disable_xet_through_to_the_container(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("HF_HUB_DISABLE_XET", "1")
+    flux = compose_config("flux3")["services"]["image-flux3"]
+    assert flux["environment"]["HF_HUB_DISABLE_XET"] == "1"
